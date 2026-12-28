@@ -5,11 +5,12 @@
 package gin
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mattn/go-isatty"
 )
@@ -44,9 +45,14 @@ type LoggerConfig struct {
 	// Optional. Default value is gin.DefaultWriter.
 	Output io.Writer
 
-	// SkipPaths is an url path array which logs are not written.
+	// SkipPaths is a URL path array which logs are not written.
 	// Optional.
 	SkipPaths []string
+
+	// SkipQueryString indicates that query strings should not be written
+	// for cases such as when API keys are passed via query strings.
+	// Optional. Default value is false.
+	SkipQueryString bool
 
 	// Skip is a Skipper that indicates which logs should not be written.
 	// Optional.
@@ -82,7 +88,7 @@ type LogFormatterParams struct {
 	// BodySize is the size of the Response Body
 	BodySize int
 	// Keys are the keys set on the request's context.
-	Keys map[string]any
+	Keys map[any]any
 }
 
 // StatusCodeColor is the ANSI color for appropriately logging http status code to a terminal.
@@ -98,6 +104,27 @@ func (p *LogFormatterParams) StatusCodeColor() string {
 		return white
 	case code >= http.StatusBadRequest && code < http.StatusInternalServerError:
 		return yellow
+	default:
+		return red
+	}
+}
+
+// LatencyColor is the ANSI color for latency
+func (p *LogFormatterParams) LatencyColor() string {
+	latency := p.Latency
+	switch {
+	case latency < time.Millisecond*100:
+		return white
+	case latency < time.Millisecond*200:
+		return green
+	case latency < time.Millisecond*300:
+		return cyan
+	case latency < time.Millisecond*500:
+		return blue
+	case latency < time.Second:
+		return yellow
+	case latency < time.Second*2:
+		return magenta
 	default:
 		return red
 	}
@@ -139,25 +166,73 @@ func (p *LogFormatterParams) IsOutputColor() bool {
 
 // defaultLogFormatter is the default log format function Logger middleware uses.
 var defaultLogFormatter = func(param LogFormatterParams) string {
-	var statusColor, methodColor, resetColor string
+	var statusColor, methodColor, resetColor, latencyColor string
 	if param.IsOutputColor() {
 		statusColor = param.StatusCodeColor()
 		methodColor = param.MethodColor()
 		resetColor = param.ResetColor()
+		latencyColor = param.LatencyColor()
 	}
 
-	if param.Latency > time.Minute {
-		param.Latency = param.Latency.Truncate(time.Second)
+	switch {
+	case param.Latency > time.Minute:
+		param.Latency = param.Latency.Truncate(time.Second * 10)
+	case param.Latency > time.Second:
+		param.Latency = param.Latency.Truncate(time.Millisecond * 10)
+	case param.Latency > time.Millisecond:
+		param.Latency = param.Latency.Truncate(time.Microsecond * 10)
 	}
-	return fmt.Sprintf("[GIN] %v |%s %3d %s| %13v | %15s |%s %-7s %s %#v\n%s",
-		param.TimeStamp.Format("2006/01/02 - 15:04:05"),
-		statusColor, param.StatusCode, resetColor,
-		param.Latency,
-		param.ClientIP,
-		methodColor, param.Method, resetColor,
-		param.Path,
-		param.ErrorMessage,
-	)
+
+	// Built by hand instead of fmt.Sprintf to cut per-request allocations;
+	// the output matches "[GIN] %v |%s %3d %s|%s %8v %s| %15s |%s %-7s %s %#v\n%s".
+	buf := make([]byte, 0, 256)
+	buf = append(buf, "[GIN] "...)
+	buf = param.TimeStamp.AppendFormat(buf, "2006/01/02 - 15:04:05")
+	buf = append(buf, " |"...)
+	buf = append(buf, statusColor...)
+	buf = append(buf, ' ')
+	var num [20]byte
+	status := strconv.AppendInt(num[:0], int64(param.StatusCode), 10)
+	for i := len(status); i < 3; i++ {
+		buf = append(buf, ' ')
+	}
+	buf = append(buf, status...)
+	buf = append(buf, ' ')
+	buf = append(buf, resetColor...)
+	buf = append(buf, '|')
+	buf = append(buf, latencyColor...)
+	buf = append(buf, ' ')
+	buf = appendPadded(buf, param.Latency.String(), 8, false)
+	buf = append(buf, ' ')
+	buf = append(buf, resetColor...)
+	buf = append(buf, "| "...)
+	buf = appendPadded(buf, param.ClientIP, 15, false)
+	buf = append(buf, " |"...)
+	buf = append(buf, methodColor...)
+	buf = append(buf, ' ')
+	buf = appendPadded(buf, param.Method, 7, true)
+	buf = append(buf, ' ')
+	buf = append(buf, resetColor...)
+	buf = append(buf, ' ')
+	buf = strconv.AppendQuote(buf, param.Path)
+	buf = append(buf, '\n')
+	buf = append(buf, param.ErrorMessage...)
+	return string(buf)
+}
+
+// appendPadded appends s padded with spaces to width runes, like fmt's %*s / %-*s.
+func appendPadded(buf []byte, s string, width int, left bool) []byte {
+	pad := width - utf8.RuneCountInString(s)
+	if left {
+		buf = append(buf, s...)
+	}
+	for ; pad > 0; pad-- {
+		buf = append(buf, ' ')
+	}
+	if !left {
+		buf = append(buf, s...)
+	}
+	return buf
 }
 
 // DisableConsoleColor disables color output in the console.
@@ -270,12 +345,12 @@ func LoggerWithConfig(conf LoggerConfig) HandlerFunc {
 
 		param.BodySize = c.Writer.Size()
 
-		if raw != "" {
+		if raw != "" && !conf.SkipQueryString {
 			path = path + "?" + raw
 		}
 
 		param.Path = path
 
-		fmt.Fprint(out, formatter(param))
+		_, _ = io.WriteString(out, formatter(param))
 	}
 }

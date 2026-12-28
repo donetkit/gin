@@ -10,10 +10,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type route struct {
@@ -27,8 +29,8 @@ var githubAPI = []route{
 	{http.MethodGet, "/authorizations"},
 	{http.MethodGet, "/authorizations/:id"},
 	{http.MethodPost, "/authorizations"},
-	//{http.MethodPut, "/authorizations/clients/:client_id"},
-	//{http.MethodPatch, "/authorizations/:id"},
+	// {http.MethodPut, "/authorizations/clients/:client_id"},
+	// {http.MethodPatch, "/authorizations/:id"},
 	{http.MethodDelete, "/authorizations/:id"},
 	{http.MethodGet, "/applications/:client_id/tokens/:access_token"},
 	{http.MethodDelete, "/applications/:client_id/tokens"},
@@ -50,7 +52,7 @@ var githubAPI = []route{
 	{http.MethodPut, "/notifications"},
 	{http.MethodPut, "/repos/:owner/:repo/notifications"},
 	{http.MethodGet, "/notifications/threads/:id"},
-	//{http.MethodPatch, "/notifications/threads/:id"},
+	// {http.MethodPatch, "/notifications/threads/:id"},
 	{http.MethodGet, "/notifications/threads/:id/subscription"},
 	{http.MethodPut, "/notifications/threads/:id/subscription"},
 	{http.MethodDelete, "/notifications/threads/:id/subscription"},
@@ -73,11 +75,11 @@ var githubAPI = []route{
 	// Gists
 	{http.MethodGet, "/users/:user/gists"},
 	{http.MethodGet, "/gists"},
-	//{http.MethodGet, "/gists/public"},
-	//{http.MethodGet, "/gists/starred"},
+	// {http.MethodGet, "/gists/public"},
+	// {http.MethodGet, "/gists/starred"},
 	{http.MethodGet, "/gists/:id"},
 	{http.MethodPost, "/gists"},
-	//{http.MethodPatch, "/gists/:id"},
+	// {http.MethodPatch, "/gists/:id"},
 	{http.MethodPut, "/gists/:id/star"},
 	{http.MethodDelete, "/gists/:id/star"},
 	{http.MethodGet, "/gists/:id/star"},
@@ -89,11 +91,11 @@ var githubAPI = []route{
 	{http.MethodPost, "/repos/:owner/:repo/git/blobs"},
 	{http.MethodGet, "/repos/:owner/:repo/git/commits/:sha"},
 	{http.MethodPost, "/repos/:owner/:repo/git/commits"},
-	//{http.MethodGet, "/repos/:owner/:repo/git/refs/*ref"},
+	// {http.MethodGet, "/repos/:owner/:repo/git/refs/*ref"},
 	{http.MethodGet, "/repos/:owner/:repo/git/refs"},
 	{http.MethodPost, "/repos/:owner/:repo/git/refs"},
-	//{http.MethodPatch, "/repos/:owner/:repo/git/refs/*ref"},
-	//{http.MethodDelete, "/repos/:owner/:repo/git/refs/*ref"},
+	// {http.MethodPatch, "/repos/:owner/:repo/git/refs/*ref"},
+	// {http.MethodDelete, "/repos/:owner/:repo/git/refs/*ref"},
 	{http.MethodGet, "/repos/:owner/:repo/git/tags/:sha"},
 	{http.MethodPost, "/repos/:owner/:repo/git/tags"},
 	{http.MethodGet, "/repos/:owner/:repo/git/trees/:sha"},
@@ -106,22 +108,22 @@ var githubAPI = []route{
 	{http.MethodGet, "/repos/:owner/:repo/issues"},
 	{http.MethodGet, "/repos/:owner/:repo/issues/:number"},
 	{http.MethodPost, "/repos/:owner/:repo/issues"},
-	//{http.MethodPatch, "/repos/:owner/:repo/issues/:number"},
+	// {http.MethodPatch, "/repos/:owner/:repo/issues/:number"},
 	{http.MethodGet, "/repos/:owner/:repo/assignees"},
 	{http.MethodGet, "/repos/:owner/:repo/assignees/:assignee"},
 	{http.MethodGet, "/repos/:owner/:repo/issues/:number/comments"},
-	//{http.MethodGet, "/repos/:owner/:repo/issues/comments"},
-	//{http.MethodGet, "/repos/:owner/:repo/issues/comments/:id"},
+	// {http.MethodGet, "/repos/:owner/:repo/issues/comments"},
+	// {http.MethodGet, "/repos/:owner/:repo/issues/comments/:id"},
 	{http.MethodPost, "/repos/:owner/:repo/issues/:number/comments"},
-	//{http.MethodPatch, "/repos/:owner/:repo/issues/comments/:id"},
-	//{http.MethodDelete, "/repos/:owner/:repo/issues/comments/:id"},
+	// {http.MethodPatch, "/repos/:owner/:repo/issues/comments/:id"},
+	// {http.MethodDelete, "/repos/:owner/:repo/issues/comments/:id"},
 	{http.MethodGet, "/repos/:owner/:repo/issues/:number/events"},
-	//{http.MethodGet, "/repos/:owner/:repo/issues/events"},
-	//{http.MethodGet, "/repos/:owner/:repo/issues/events/:id"},
+	// {http.MethodGet, "/repos/:owner/:repo/issues/events"},
+	// {http.MethodGet, "/repos/:owner/:repo/issues/events/:id"},
 	{http.MethodGet, "/repos/:owner/:repo/labels"},
 	{http.MethodGet, "/repos/:owner/:repo/labels/:name"},
 	{http.MethodPost, "/repos/:owner/:repo/labels"},
-	//{http.MethodPatch, "/repos/:owner/:repo/labels/:name"},
+	// {http.MethodPatch, "/repos/:owner/:repo/labels/:name"},
 	{http.MethodDelete, "/repos/:owner/:repo/labels/:name"},
 	{http.MethodGet, "/repos/:owner/:repo/issues/:number/labels"},
 	{http.MethodPost, "/repos/:owner/:repo/issues/:number/labels"},
@@ -132,7 +134,7 @@ var githubAPI = []route{
 	{http.MethodGet, "/repos/:owner/:repo/milestones"},
 	{http.MethodGet, "/repos/:owner/:repo/milestones/:number"},
 	{http.MethodPost, "/repos/:owner/:repo/milestones"},
-	//{http.MethodPatch, "/repos/:owner/:repo/milestones/:number"},
+	// {http.MethodPatch, "/repos/:owner/:repo/milestones/:number"},
 	{http.MethodDelete, "/repos/:owner/:repo/milestones/:number"},
 
 	// Miscellaneous
@@ -148,7 +150,7 @@ var githubAPI = []route{
 	{http.MethodGet, "/users/:user/orgs"},
 	{http.MethodGet, "/user/orgs"},
 	{http.MethodGet, "/orgs/:org"},
-	//{http.MethodPatch, "/orgs/:org"},
+	// {http.MethodPatch, "/orgs/:org"},
 	{http.MethodGet, "/orgs/:org/members"},
 	{http.MethodGet, "/orgs/:org/members/:user"},
 	{http.MethodDelete, "/orgs/:org/members/:user"},
@@ -159,7 +161,7 @@ var githubAPI = []route{
 	{http.MethodGet, "/orgs/:org/teams"},
 	{http.MethodGet, "/teams/:id"},
 	{http.MethodPost, "/orgs/:org/teams"},
-	//{http.MethodPatch, "/teams/:id"},
+	// {http.MethodPatch, "/teams/:id"},
 	{http.MethodDelete, "/teams/:id"},
 	{http.MethodGet, "/teams/:id/members"},
 	{http.MethodGet, "/teams/:id/members/:user"},
@@ -175,17 +177,17 @@ var githubAPI = []route{
 	{http.MethodGet, "/repos/:owner/:repo/pulls"},
 	{http.MethodGet, "/repos/:owner/:repo/pulls/:number"},
 	{http.MethodPost, "/repos/:owner/:repo/pulls"},
-	//{http.MethodPatch, "/repos/:owner/:repo/pulls/:number"},
+	// {http.MethodPatch, "/repos/:owner/:repo/pulls/:number"},
 	{http.MethodGet, "/repos/:owner/:repo/pulls/:number/commits"},
 	{http.MethodGet, "/repos/:owner/:repo/pulls/:number/files"},
 	{http.MethodGet, "/repos/:owner/:repo/pulls/:number/merge"},
 	{http.MethodPut, "/repos/:owner/:repo/pulls/:number/merge"},
 	{http.MethodGet, "/repos/:owner/:repo/pulls/:number/comments"},
-	//{http.MethodGet, "/repos/:owner/:repo/pulls/comments"},
-	//{http.MethodGet, "/repos/:owner/:repo/pulls/comments/:number"},
+	// {http.MethodGet, "/repos/:owner/:repo/pulls/comments"},
+	// {http.MethodGet, "/repos/:owner/:repo/pulls/comments/:number"},
 	{http.MethodPut, "/repos/:owner/:repo/pulls/:number/comments"},
-	//{http.MethodPatch, "/repos/:owner/:repo/pulls/comments/:number"},
-	//{http.MethodDelete, "/repos/:owner/:repo/pulls/comments/:number"},
+	// {http.MethodPatch, "/repos/:owner/:repo/pulls/comments/:number"},
+	// {http.MethodDelete, "/repos/:owner/:repo/pulls/comments/:number"},
 
 	// Repositories
 	{http.MethodGet, "/user/repos"},
@@ -195,7 +197,7 @@ var githubAPI = []route{
 	{http.MethodPost, "/user/repos"},
 	{http.MethodPost, "/orgs/:org/repos"},
 	{http.MethodGet, "/repos/:owner/:repo"},
-	//{http.MethodPatch, "/repos/:owner/:repo"},
+	// {http.MethodPatch, "/repos/:owner/:repo"},
 	{http.MethodGet, "/repos/:owner/:repo/contributors"},
 	{http.MethodGet, "/repos/:owner/:repo/languages"},
 	{http.MethodGet, "/repos/:owner/:repo/teams"},
@@ -211,19 +213,19 @@ var githubAPI = []route{
 	{http.MethodGet, "/repos/:owner/:repo/commits/:sha/comments"},
 	{http.MethodPost, "/repos/:owner/:repo/commits/:sha/comments"},
 	{http.MethodGet, "/repos/:owner/:repo/comments/:id"},
-	//{http.MethodPatch, "/repos/:owner/:repo/comments/:id"},
+	// {http.MethodPatch, "/repos/:owner/:repo/comments/:id"},
 	{http.MethodDelete, "/repos/:owner/:repo/comments/:id"},
 	{http.MethodGet, "/repos/:owner/:repo/commits"},
 	{http.MethodGet, "/repos/:owner/:repo/commits/:sha"},
 	{http.MethodGet, "/repos/:owner/:repo/readme"},
-	//{http.MethodGet, "/repos/:owner/:repo/contents/*path"},
-	//{http.MethodPut, "/repos/:owner/:repo/contents/*path"},
-	//{http.MethodDelete, "/repos/:owner/:repo/contents/*path"},
-	//{http.MethodGet, "/repos/:owner/:repo/:archive_format/:ref"},
+	// {http.MethodGet, "/repos/:owner/:repo/contents/*path"},
+	// {http.MethodPut, "/repos/:owner/:repo/contents/*path"},
+	// {http.MethodDelete, "/repos/:owner/:repo/contents/*path"},
+	// {http.MethodGet, "/repos/:owner/:repo/:archive_format/:ref"},
 	{http.MethodGet, "/repos/:owner/:repo/keys"},
 	{http.MethodGet, "/repos/:owner/:repo/keys/:id"},
 	{http.MethodPost, "/repos/:owner/:repo/keys"},
-	//{http.MethodPatch, "/repos/:owner/:repo/keys/:id"},
+	// {http.MethodPatch, "/repos/:owner/:repo/keys/:id"},
 	{http.MethodDelete, "/repos/:owner/:repo/keys/:id"},
 	{http.MethodGet, "/repos/:owner/:repo/downloads"},
 	{http.MethodGet, "/repos/:owner/:repo/downloads/:id"},
@@ -233,14 +235,14 @@ var githubAPI = []route{
 	{http.MethodGet, "/repos/:owner/:repo/hooks"},
 	{http.MethodGet, "/repos/:owner/:repo/hooks/:id"},
 	{http.MethodPost, "/repos/:owner/:repo/hooks"},
-	//{http.MethodPatch, "/repos/:owner/:repo/hooks/:id"},
+	// {http.MethodPatch, "/repos/:owner/:repo/hooks/:id"},
 	{http.MethodPost, "/repos/:owner/:repo/hooks/:id/tests"},
 	{http.MethodDelete, "/repos/:owner/:repo/hooks/:id"},
 	{http.MethodPost, "/repos/:owner/:repo/merges"},
 	{http.MethodGet, "/repos/:owner/:repo/releases"},
 	{http.MethodGet, "/repos/:owner/:repo/releases/:id"},
 	{http.MethodPost, "/repos/:owner/:repo/releases"},
-	//{http.MethodPatch, "/repos/:owner/:repo/releases/:id"},
+	// {http.MethodPatch, "/repos/:owner/:repo/releases/:id"},
 	{http.MethodDelete, "/repos/:owner/:repo/releases/:id"},
 	{http.MethodGet, "/repos/:owner/:repo/releases/:id/assets"},
 	{http.MethodGet, "/repos/:owner/:repo/stats/contributors"},
@@ -264,7 +266,7 @@ var githubAPI = []route{
 	// Users
 	{http.MethodGet, "/users/:user"},
 	{http.MethodGet, "/user"},
-	//{http.MethodPatch, "/user"},
+	// {http.MethodPatch, "/user"},
 	{http.MethodGet, "/users"},
 	{http.MethodGet, "/user/emails"},
 	{http.MethodPost, "/user/emails"},
@@ -281,7 +283,7 @@ var githubAPI = []route{
 	{http.MethodGet, "/user/keys"},
 	{http.MethodGet, "/user/keys/:id"},
 	{http.MethodPost, "/user/keys"},
-	//{http.MethodPatch, "/user/keys/:id"},
+	// {http.MethodPatch, "/user/keys/:id"},
 	{http.MethodDelete, "/user/keys/:id"},
 }
 
@@ -291,13 +293,13 @@ func TestShouldBindUri(t *testing.T) {
 
 	type Person struct {
 		Name string `uri:"name" binding:"required"`
-		ID   string `uri:"id" binding:"required"`
+		ID   string `uri:"id"   binding:"required"`
 	}
 	router.Handle(http.MethodGet, "/rest/:name/:id", func(c *Context) {
 		var person Person
-		assert.NoError(t, c.ShouldBindUri(&person))
-		assert.True(t, person.Name != "")
-		assert.True(t, person.ID != "")
+		require.NoError(t, c.ShouldBindUri(&person))
+		assert.NotEmpty(t, person.Name)
+		assert.NotEmpty(t, person.ID)
 		c.String(http.StatusOK, "ShouldBindUri test OK")
 	})
 
@@ -313,13 +315,13 @@ func TestBindUri(t *testing.T) {
 
 	type Person struct {
 		Name string `uri:"name" binding:"required"`
-		ID   string `uri:"id" binding:"required"`
+		ID   string `uri:"id"   binding:"required"`
 	}
 	router.Handle(http.MethodGet, "/rest/:name/:id", func(c *Context) {
 		var person Person
-		assert.NoError(t, c.BindUri(&person))
-		assert.True(t, person.Name != "")
-		assert.True(t, person.ID != "")
+		require.NoError(t, c.BindUri(&person))
+		assert.NotEmpty(t, person.Name)
+		assert.NotEmpty(t, person.ID)
 		c.String(http.StatusOK, "BindUri test OK")
 	})
 
@@ -338,7 +340,7 @@ func TestBindUriError(t *testing.T) {
 	}
 	router.Handle(http.MethodGet, "/new/rest/:num", func(c *Context) {
 		var m Member
-		assert.Error(t, c.BindUri(&m))
+		require.Error(t, c.BindUri(&m))
 	})
 
 	path1, _ := exampleFromPath("/new/rest/:num")
@@ -410,7 +412,7 @@ func exampleFromPath(path string) (string, Params) {
 		}
 		if start >= 0 {
 			if c == '/' {
-				value := fmt.Sprint(rand.Intn(100000))
+				value := strconv.Itoa(rand.Intn(100000))
 				params = append(params, Param{
 					Key:   path[start:i],
 					Value: value,
@@ -424,7 +426,7 @@ func exampleFromPath(path string) (string, Params) {
 		}
 	}
 	if start >= 0 {
-		value := fmt.Sprint(rand.Intn(100000))
+		value := strconv.Itoa(rand.Intn(100000))
 		params = append(params, Param{
 			Key:   path[start:],
 			Value: value,
@@ -438,7 +440,12 @@ func exampleFromPath(path string) (string, Params) {
 func BenchmarkGithub(b *testing.B) {
 	router := New()
 	githubConfigRouter(router)
-	runRequest(b, router, http.MethodGet, "/legacy/issues/search/:owner/:repository/:state/:keyword")
+	runRequest(
+		b,
+		router,
+		http.MethodGet,
+		"/legacy/issues/search/:owner/:repository/:state/:keyword",
+	)
 }
 
 func BenchmarkParallelGithub(b *testing.B) {

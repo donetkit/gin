@@ -19,6 +19,9 @@ func (tomlBinding) Name() string {
 }
 
 func (tomlBinding) Bind(req *http.Request, obj any) error {
+	if req == nil || req.Body == nil {
+		return errInvalidRequest
+	}
 	return decodeToml(req.Body, obj)
 }
 
@@ -31,5 +34,5 @@ func decodeToml(r io.Reader, obj any) error {
 	if err := decoder.Decode(obj); err != nil {
 		return err
 	}
-	return decoder.Decode(obj)
+	return validate(obj)
 }

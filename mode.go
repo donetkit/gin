@@ -5,9 +5,10 @@
 package gin
 
 import (
-	"flag"
 	"io"
 	"os"
+	"sync/atomic"
+	"testing"
 
 	"github.com/gin-gonic/gin/binding"
 )
@@ -44,8 +45,8 @@ var DefaultWriter io.Writer = os.Stdout
 var DefaultErrorWriter io.Writer = os.Stderr
 
 var (
-	ginMode  = debugCode
-	modeName = DebugMode
+	ginMode  atomic.Int32 // zero value is debugCode
+	modeName atomic.Value
 )
 
 func init() {
@@ -54,9 +55,12 @@ func init() {
 }
 
 // SetMode sets gin mode according to input string.
+// An empty string selects TestMode in a binary built by "go test", and DebugMode otherwise.
 func SetMode(value string) {
 	if value == "" {
-		if flag.Lookup("test.v") != nil {
+		// Do not look up the "test.v" flag here: it is not registered yet
+		// when SetMode is called from init.
+		if testing.Testing() {
 			value = TestMode
 		} else {
 			value = DebugMode
@@ -65,16 +69,15 @@ func SetMode(value string) {
 
 	switch value {
 	case DebugMode:
-		ginMode = debugCode
+		ginMode.Store(debugCode)
 	case ReleaseMode:
-		ginMode = releaseCode
+		ginMode.Store(releaseCode)
 	case TestMode:
-		ginMode = testCode
+		ginMode.Store(testCode)
 	default:
 		panic("gin mode unknown: " + value + " (available mode: debug release test)")
 	}
-
-	modeName = value
+	modeName.Store(value)
 }
 
 // DisableBindValidation closes the default validator.
@@ -96,5 +99,5 @@ func EnableJsonDecoderDisallowUnknownFields() {
 
 // Mode returns current gin mode.
 func Mode() string {
-	return modeName
+	return modeName.Load().(string)
 }
