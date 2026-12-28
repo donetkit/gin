@@ -65,18 +65,31 @@ func testRequest(t *testing.T, params ...string) {
 
 func TestRunEmpty(t *testing.T) {
 	t.Setenv("PORT", "")
+	addr := resolveAddress(nil)
+	require.Equal(t, ":8080", addr)
+	// Never send test requests to another service occupying the default port.
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		ln, err = net.Listen("tcp", ":0")
+		require.NoError(t, err)
+		t.Setenv("PORT", fmt.Sprint(ln.Addr().(*net.TCPAddr).Port))
+		addr = resolveAddress(nil)
+	}
+	require.NoError(t, ln.Close())
+
 	router := New()
-	go func() {
-		router.GET("/example", func(c *Context) { c.String(http.StatusOK, "it worked") })
-		assert.NoError(t, router.Run())
-	}()
-
-	// Wait for server to be ready with exponential backoff
-	err := waitForServerReady("http://localhost:8080/example", 10)
-	require.NoError(t, err, "server should start successfully")
-
-	require.Error(t, router.Run(":8080"))
-	testRequest(t, "http://localhost:8080/example")
+	router.GET("/example", func(c *Context) { c.String(http.StatusOK, "it worked") })
+	started := make(chan error, 1)
+	go func() { started <- router.Run() }()
+	url := "http://localhost" + addr + "/example"
+	require.NoError(t, waitForServerReady(url, 10), "server should start successfully")
+	select {
+	case err := <-started:
+		t.Fatalf("server stopped unexpectedly: %v", err)
+	default:
+	}
+	require.Error(t, New().Run(addr))
+	testRequest(t, url)
 }
 
 func TestBadTrustedCIDRs(t *testing.T) {

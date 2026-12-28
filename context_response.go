@@ -122,7 +122,9 @@ func (c *Context) Exception(messages ...string) {
 
 func (c *Context) ShouldBindWithValid(s interface{}) error {
 	b := binding.Default(c.Request.Method, c.ContentType())
-	_ = c.ShouldBindWith(s, b)
+	if err := c.ShouldBindWith(s, b); err != nil {
+		return err
+	}
 	validation := valid.Validation{}
 	check, err := validation.Valid(s)
 	if err != nil {

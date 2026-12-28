@@ -1,5 +1,10 @@
 # Gin ChangeLog
 
+## Gin v1.13.1
+
+- Restore the missing `valid` package, including the `Url` rule. Projects using the donetkit fork can build without a separate replacement for this package.
+- Return binding errors from `Context.ShouldBindWithValid` before running validation on partially decoded input.
+
 ## Gin v1.13.0
 
 ### Upgrade notes

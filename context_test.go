@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -252,7 +253,12 @@ func TestSaveUploadedFileWithPermission(t *testing.T) {
 	require.NoError(t, c.SaveUploadedFile(f, dst, mode))
 	info, err := os.Stat(filepath.Dir(dst))
 	require.NoError(t, err)
-	assert.Equal(t, mode, info.Mode().Perm())
+	if runtime.GOOS == "windows" {
+		// Windows Chmod only supports the owner write bit.
+		assert.Equal(t, mode&0o200, info.Mode().Perm()&0o200)
+	} else {
+		assert.Equal(t, mode, info.Mode().Perm())
+	}
 }
 
 func TestSaveUploadedFileWithPermissionFailed(t *testing.T) {
@@ -271,7 +277,16 @@ func TestSaveUploadedFileWithPermissionFailed(t *testing.T) {
 	assert.Equal(t, "permission_test", f.Filename)
 	var mode fs.FileMode = 0o644
 	dst := filepath.Join(t.TempDir(), "test", "permission_test")
-	require.Error(t, c.SaveUploadedFile(f, dst, mode))
+	err = c.SaveUploadedFile(f, dst, mode)
+	if runtime.GOOS == "windows" {
+		// Windows does not enforce the Unix directory execute bit.
+		require.NoError(t, err)
+		data, readErr := os.ReadFile(dst)
+		require.NoError(t, readErr)
+		assert.Equal(t, "permission_test", string(data))
+	} else {
+		require.Error(t, err)
+	}
 }
 
 // TestSaveUploadedFileToExistingDir is a regression test for issue #4622.
@@ -299,6 +314,8 @@ func TestSaveUploadedFileToExistingDir(t *testing.T) {
 	// A pre-existing directory owned by this process, set to a known mode.
 	dir := t.TempDir()
 	require.NoError(t, os.Chmod(dir, 0o700))
+	before, err := os.Stat(dir)
+	require.NoError(t, err)
 
 	// Pass a perm that differs from the directory's current mode. The fix must
 	// not apply it to the pre-existing directory; the old code chmod'd it
@@ -309,7 +326,7 @@ func TestSaveUploadedFileToExistingDir(t *testing.T) {
 	// The pre-existing directory's permissions must be unchanged.
 	info, err := os.Stat(dir)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm(),
+	assert.Equal(t, before.Mode().Perm(), info.Mode().Perm(),
 		"permissions of a pre-existing directory must not be modified")
 
 	// The file must still be written with the correct content.
